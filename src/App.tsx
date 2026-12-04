@@ -41,7 +41,7 @@ export default function App() {
 
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      if (currentUser && currentUser.emailVerified) {
+      if (currentUser) {
         void seedMissingEntriesToFirestore(currentUser).catch((err) => {
           console.error('Seed check error:', err);
         });
@@ -85,9 +85,7 @@ export default function App() {
     setAuthLoading(true);
     try {
       const signedInUser = await signInWithGoogle();
-      if (signedInUser.emailVerified) {
-        await seedMissingEntriesToFirestore(signedInUser);
-      }
+      await seedMissingEntriesToFirestore(signedInUser);
       return signedInUser;
     } catch (err) {
       console.error('Sign in failed:', err);

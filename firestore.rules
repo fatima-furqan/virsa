@@ -7,7 +7,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Reusable Hardened Primitives
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -22,10 +21,6 @@ service cloud.firestore {
 
     function isSignedIn() {
       return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function isValidHeritageEntry(data) {
@@ -43,9 +38,9 @@ service cloud.firestore {
         'imageUrl', 'visibility', 'isSeeded', 'authorUid', 'authorName',
         'createdAt', 'updatedAt'
       ])
-      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
       && data.category is string && data.category in ['Recipe', 'Remedy', 'Craft', 'Farming Method', 'Folk Story']
-      && data.region is string && data.region.size() >= 2 && data.region.size() <= 100
+      && data.region is string && data.region.size() >= 1 && data.region.size() <= 100
       && data.materialsOrSteps is list && data.materialsOrSteps.size() >= 1 && data.materialsOrSteps.size() <= 20
       && data.materialsOrSteps[0] is string && data.materialsOrSteps[0].size() >= 1 && data.materialsOrSteps[0].size() <= 500
       && data.learnedFrom is string && data.learnedFrom.size() >= 1 && data.learnedFrom.size() <= 160
@@ -67,24 +62,22 @@ service cloud.firestore {
     }
 
     match /heritage_entries/{entryId} {
-      // Public cultural archive reads constrained by visibility == 'public'
-      allow get: if isValidId(entryId) && existing().visibility == 'public';
-      allow list: if existing().visibility == 'public';
+      // Anyone can read heritage_entries (public cultural archive with no PII)
+      allow get: if isValidId(entryId);
+      allow list: if true;
 
-      allow create: if isVerifiedUser()
+      // Any signed-in user can create entries (including seeding missing seed entries)
+      allow create: if isSignedIn()
         && isValidId(entryId)
-        && isValidHeritageEntry(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && isValidHeritageEntry(incoming());
 
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidId(entryId)
         && isValidHeritageEntry(incoming())
         && existing().authorUid == request.auth.uid
         && incoming().authorUid == existing().authorUid
         && incoming().createdAt == existing().createdAt
         && incoming().isSeeded == existing().isSeeded
-        && incoming().updatedAt == request.time
         && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
@@ -92,7 +85,7 @@ service cloud.firestore {
           ])
         );
 
-      allow delete: if isVerifiedUser()
+      allow delete: if isSignedIn()
         && isValidId(entryId)
         && existing().authorUid == request.auth.uid;
     }

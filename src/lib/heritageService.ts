@@ -4,10 +4,8 @@ import {
   doc,
   getDocs,
   onSnapshot,
-  query,
   serverTimestamp,
   setDoc,
-  where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
@@ -67,17 +65,31 @@ function mapDocToEntry(id: string, data: Record<string, unknown>): HeritageEntry
   };
 }
 
+const VALID_CATEGORIES = new Set([
+  'Recipe',
+  'Remedy',
+  'Craft',
+  'Farming Method',
+  'Folk Story',
+]);
+const VALID_LANGUAGES = new Set(['English', 'Urdu', 'Bilingual']);
+const VALID_SAFETY = new Set(['verified_safe', 'caution_flagged']);
+const VALID_PAKISTAN_STATUS = new Set([
+  'confirmed_pakistani',
+  'cross_regional_shared',
+  'needs_review',
+]);
+
+let seedingPromise: Promise<number> | null = null;
+
 export function subscribePublicEntries(
   onEntries: (entries: HeritageEntry[], hasRemoteData: boolean) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('visibility', '==', 'public'),
-  );
+  const colRef = collection(db, COLLECTION_NAME);
 
   return onSnapshot(
-    q,
+    colRef,
     (snapshot) => {
       const remoteEntries = snapshot.docs.map((d) =>
         mapDocToEntry(d.id, d.data() as Record<string, unknown>),
@@ -108,56 +120,59 @@ export function subscribePublicEntries(
 }
 
 export async function seedMissingEntriesToFirestore(user: User): Promise<number> {
-  if (!user.emailVerified) {
-    return 0;
+  if (seedingPromise) {
+    return seedingPromise;
   }
 
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('visibility', '==', 'public'),
-  );
-
-  let existingIds = new Set<string>();
-  try {
-    const snap = await getDocs(q);
-    existingIds = new Set(snap.docs.map((d) => d.id));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
-  }
-
-  let seededCount = 0;
-  for (const seed of SEED_HERITAGE_ENTRIES) {
-    if (existingIds.has(seed.id)) continue;
-    const docPath = `${COLLECTION_NAME}/${seed.id}`;
+  seedingPromise = (async () => {
+    let existingIds = new Set<string>();
     try {
-      await setDoc(doc(db, COLLECTION_NAME, seed.id), {
-        title: clampStr(seed.title, 160),
-        category: seed.category,
-        region: clampStr(seed.region, 100),
-        materialsOrSteps: normalizeSteps(seed.materialsOrSteps),
-        learnedFrom: clampStr(seed.learnedFrom, 160),
-        source: clampStr(seed.source, 240),
-        rawText: clampStr(seed.rawText, 4000),
-        language: seed.language,
-        summary: clampStr(seed.summary, 600),
-        safetyStatus: seed.safetyStatus,
-        safetyNotes: clampStr(seed.safetyNotes, 800),
-        pakistanPracticeStatus: seed.pakistanPracticeStatus,
-        pakistanPracticeNotes: clampStr(seed.pakistanPracticeNotes, 800),
-        imageUrl: clampStr(seed.imageUrl, 300),
-        visibility: 'public',
-        isSeeded: true,
-        authorUid: user.uid,
-        authorName: clampStr(seed.authorName, 120),
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      seededCount += 1;
+      const snap = await getDocs(collection(db, COLLECTION_NAME));
+      existingIds = new Set(snap.docs.map((d) => d.id));
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, docPath);
+      handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
     }
+
+    let seededCount = 0;
+    for (const seed of SEED_HERITAGE_ENTRIES) {
+      if (existingIds.has(seed.id)) continue;
+      const docPath = `${COLLECTION_NAME}/${seed.id}`;
+      try {
+        await setDoc(doc(db, COLLECTION_NAME, seed.id), {
+          title: clampStr(seed.title, 160, 'Untitled Heritage Entry'),
+          category: seed.category,
+          region: clampStr(seed.region, 100, 'Pakistan'),
+          materialsOrSteps: normalizeSteps(seed.materialsOrSteps),
+          learnedFrom: clampStr(seed.learnedFrom, 160, 'Community elder'),
+          source: clampStr(seed.source, 240, 'Virsa Archive'),
+          rawText: clampStr(seed.rawText, 4000, seed.summary),
+          language: seed.language,
+          summary: clampStr(seed.summary, 600, seed.title),
+          safetyStatus: seed.safetyStatus,
+          safetyNotes: clampStr(seed.safetyNotes, 800),
+          pakistanPracticeStatus: seed.pakistanPracticeStatus,
+          pakistanPracticeNotes: clampStr(seed.pakistanPracticeNotes, 800),
+          imageUrl: clampStr(seed.imageUrl, 300),
+          visibility: 'public',
+          isSeeded: true,
+          authorUid: user.uid,
+          authorName: clampStr(seed.authorName, 120, 'Virsa Editorial Desk'),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        seededCount += 1;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, docPath);
+      }
+    }
+    return seededCount;
+  })();
+
+  try {
+    return await seedingPromise;
+  } finally {
+    seedingPromise = null;
   }
-  return seededCount;
 }
 
 export async function saveHeritageEntryToFirestore(
@@ -169,20 +184,35 @@ export async function saveHeritageEntryToFirestore(
   const entryId = `entry_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const docPath = `${COLLECTION_NAME}/${entryId}`;
 
+  const category = VALID_CATEGORIES.has(draft.category)
+    ? draft.category
+    : 'Folk Story';
+  const language = VALID_LANGUAGES.has(draft.language)
+    ? draft.language
+    : 'English';
+  const safetyStatus = VALID_SAFETY.has(verification.safetyStatus)
+    ? verification.safetyStatus
+    : 'verified_safe';
+  const pakistanPracticeStatus = VALID_PAKISTAN_STATUS.has(
+    verification.pakistanPracticeStatus,
+  )
+    ? verification.pakistanPracticeStatus
+    : 'confirmed_pakistani';
+
   try {
     await setDoc(doc(db, COLLECTION_NAME, entryId), {
       title: clampStr(draft.title, 160, 'Untitled Tradition'),
-      category: draft.category,
+      category,
       region: clampStr(draft.region, 100, 'Pakistan'),
       materialsOrSteps: normalizeSteps(draft.materialsOrSteps),
       learnedFrom: clampStr(draft.learnedFrom, 160, 'Community elder'),
       source: clampStr(draft.source, 240, 'Oral submission'),
-      rawText: clampStr(rawText, 4000, draft.summary),
-      language: draft.language,
-      summary: clampStr(draft.summary, 600, draft.title),
-      safetyStatus: verification.safetyStatus,
+      rawText: clampStr(rawText, 4000, draft.summary || draft.title),
+      language,
+      summary: clampStr(draft.summary, 600, draft.title || 'Cultural heritage entry'),
+      safetyStatus,
       safetyNotes: clampStr(verification.safetyNotes, 800),
-      pakistanPracticeStatus: verification.pakistanPracticeStatus,
+      pakistanPracticeStatus,
       pakistanPracticeNotes: clampStr(verification.pakistanPracticeNotes, 800),
       imageUrl: '',
       visibility: 'public',

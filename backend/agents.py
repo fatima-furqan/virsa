@@ -8,8 +8,7 @@ from google.genai import types
 
 VERTEX_PROJECT = os.getenv("VERTEX_PROJECT_ID", "gdp-event-cu4iit")
 VERTEX_LOCATION = os.getenv("VERTEX_LOCATION", "us-central1")
-PRIMARY_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+PRIMARY_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
 MAX_RETRIES = 3
 BASE_BACKOFF_SEC = 0.75
 
@@ -21,6 +20,13 @@ def get_vertex_client() -> genai.Client:
         project=VERTEX_PROJECT,
         location=VERTEX_LOCATION,
     )
+
+
+def _is_503_error(exc: Exception) -> bool:
+    msg = str(exc).upper()
+    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        return False
+    return "503" in msg or "UNAVAILABLE" in msg
 
 
 def _generate_with_retry_and_fallback(
@@ -39,23 +45,10 @@ def _generate_with_retry_and_fallback(
             )
         except Exception as exc:
             last_exc = exc
-            if attempt >= MAX_RETRIES:
+            if not _is_503_error(exc) or attempt >= MAX_RETRIES:
                 break
             delay = BASE_BACKOFF_SEC * (2**attempt) + random.uniform(0, 0.2)
             time.sleep(delay)
-
-    for attempt in range(2):
-        try:
-            return client.models.generate_content(
-                model=FALLBACK_MODEL,
-                contents=contents,
-                config=config,
-            )
-        except Exception as exc:
-            last_exc = exc
-            if attempt == 1:
-                break
-            time.sleep(BASE_BACKOFF_SEC)
 
     raise last_exc if last_exc else RuntimeError("Gemini generation failed.")
 
