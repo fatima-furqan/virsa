@@ -8,7 +8,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
+const MODEL_CHAIN = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+];
+const MAX_RETRIES = 3;
+const BASE_BACKOFF_MS = 750;
+const unavailableModels = new Set<string>();
 
 function getGenAIClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -23,6 +32,65 @@ function getGenAIClient(): GoogleGenAI {
       },
     },
   });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number })?.status;
+  return status === 404 || /404|NOT_FOUND|no longer available/i.test(message);
+}
+
+function isRetryableError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const status = (err as { status?: number })?.status;
+  if (status && [429, 500, 502, 503, 504].includes(status)) {
+    return true;
+  }
+  return /503|UNAVAILABLE|429|RESOURCE_EXHAUSTED|500|502|504|timeout|overloaded|fetch failed/i.test(
+    message,
+  );
+}
+
+async function generateWithRetryAndFallback(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>,
+) {
+  let lastError: unknown;
+  const candidates = MODEL_CHAIN.filter((m) => !unavailableModels.has(m));
+  const activeList = candidates.length > 0 ? candidates : MODEL_CHAIN;
+
+  for (const model of activeList) {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        return await ai.models.generateContent({
+          model,
+          ...params,
+        });
+      } catch (err) {
+        lastError = err;
+        if (isModelNotFoundError(err)) {
+          unavailableModels.add(model);
+          console.warn(`[${model}] unavailable (404); moving to fallback model.`);
+          break;
+        }
+        const shouldRetry = isRetryableError(err) && attempt < MAX_RETRIES;
+        console.warn(
+          `[${model}] attempt ${attempt + 1}/${MAX_RETRIES + 1} failed:`,
+          err instanceof Error ? err.message : err,
+        );
+        if (!shouldRetry) break;
+        const delayMs =
+          BASE_BACKOFF_MS * Math.pow(2, attempt) + Math.floor(Math.random() * 200);
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 async function startServer() {
@@ -57,8 +125,7 @@ async function startServer() {
         );
       }
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: promptParts.join('\n\n'),
         config: {
           systemInstruction: `You are the Collector Agent for Virsa, a Pakistani cultural heritage archive.
@@ -135,8 +202,7 @@ Rules:
       }
 
       const ai = getGenAIClient();
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: `Evaluate this structured cultural heritage entry before saving to the Virsa archive:\n${JSON.stringify(entry, null, 2)}`,
         config: {
           systemInstruction: `You are the Checker Agent for Virsa, a Pakistani cultural heritage archive.
@@ -217,8 +283,7 @@ Perform two careful, honest audits on every entry before it is archived:
       }));
 
       const ai = getGenAIClient();
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateWithRetryAndFallback(ai, {
         contents: `Question: ${question.trim()}\n\nSaved Virsa Archive Entries:\n${JSON.stringify(compactCorpus)}`,
         config: {
           systemInstruction: `You are the Virsa Archive Reference Assistant.

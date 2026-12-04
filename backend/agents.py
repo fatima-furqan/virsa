@@ -1,12 +1,17 @@
 import json
 import os
+import random
+import time
 from typing import Any, Dict, List, Optional
 from google import genai
 from google.genai import types
 
 VERTEX_PROJECT = os.getenv("VERTEX_PROJECT_ID", "gdp-event-cu4iit")
 VERTEX_LOCATION = os.getenv("VERTEX_LOCATION", "us-central1")
-MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+PRIMARY_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+MAX_RETRIES = 3
+BASE_BACKOFF_SEC = 0.75
 
 
 def get_vertex_client() -> genai.Client:
@@ -16,6 +21,43 @@ def get_vertex_client() -> genai.Client:
         project=VERTEX_PROJECT,
         location=VERTEX_LOCATION,
     )
+
+
+def _generate_with_retry_and_fallback(
+    client: genai.Client,
+    contents: str,
+    config: types.GenerateContentConfig,
+):
+    last_exc: Optional[Exception] = None
+
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            return client.models.generate_content(
+                model=PRIMARY_MODEL,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= MAX_RETRIES:
+                break
+            delay = BASE_BACKOFF_SEC * (2**attempt) + random.uniform(0, 0.2)
+            time.sleep(delay)
+
+    for attempt in range(2):
+        try:
+            return client.models.generate_content(
+                model=FALLBACK_MODEL,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            if attempt == 1:
+                break
+            time.sleep(BASE_BACKOFF_SEC)
+
+    raise last_exc if last_exc else RuntimeError("Gemini generation failed.")
 
 
 def run_collector_agent(
@@ -53,8 +95,8 @@ def run_collector_agent(
         "otherwise set followUpQuestion to an empty string."
     )
 
-    response = client.models.generate_content(
-        model=MODEL_NAME,
+    response = _generate_with_retry_and_fallback(
+        client=client,
         contents="\n\n".join(parts),
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
@@ -77,8 +119,8 @@ def run_checker_agent(entry: Dict[str, Any]) -> Dict[str, Any]:
         "with a clear disclaimer, and check whether the tradition is also practiced in Pakistan."
     )
 
-    response = client.models.generate_content(
-        model=MODEL_NAME,
+    response = _generate_with_retry_and_fallback(
+        client=client,
         contents=f"Verify this entry before saving:\n{json.dumps(entry, ensure_ascii=False, indent=2)}",
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
@@ -115,8 +157,8 @@ def run_ask_archive(question: str, entries: List[Dict[str, Any]]) -> Dict[str, A
         "citedTitles (list of strings)."
     )
 
-    response = client.models.generate_content(
-        model=MODEL_NAME,
+    response = _generate_with_retry_and_fallback(
+        client=client,
         contents=f"Question: {question.strip()}\n\nSaved Virsa Archive Entries:\n{json.dumps(compact, ensure_ascii=False)}",
         config=types.GenerateContentConfig(
             system_instruction=system_instruction,
