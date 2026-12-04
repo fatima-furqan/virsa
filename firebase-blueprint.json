@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "HeritageEntry": {
+      "title": "HeritageEntry",
+      "description": "A verified Pakistani cultural heritage record (recipe, remedy, craft, farming method, or folk story).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Archival title of the cultural practice or story."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Recipe", "Remedy", "Craft", "Farming Method", "Folk Story"],
+          "description": "Primary heritage discipline."
+        },
+        "region": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "City, province, or cultural belt in Pakistan."
+        },
+        "materialsOrSteps": {
+          "type": "array",
+          "description": "Ordered list of ingredients, craft materials, or procedural steps (1 to 20 items)."
+        },
+        "learnedFrom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Person, elder, ustad, or community lineage from whom it was learned."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Oral credit, family archive, or social media post attribution."
+        },
+        "rawText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "Original submitted story or social media text in Urdu or English."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["English", "Urdu", "Bilingual"],
+          "description": "Language of the original submission."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "Concise archival abstract."
+        },
+        "safetyStatus": {
+          "type": "string",
+          "enum": ["verified_safe", "caution_flagged"],
+          "description": "Checker agent outcome for unverified or unsafe health claims."
+        },
+        "safetyNotes": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Checker agent notes regarding health claims or safe traditional framing."
+        },
+        "pakistanPracticeStatus": {
+          "type": "string",
+          "enum": ["confirmed_pakistani", "cross_regional_shared", "needs_review"],
+          "description": "Checker agent verification of practice in Pakistan."
+        },
+        "pakistanPracticeNotes": {
+          "type": "string",
+          "maxLength": 800,
+          "description": "Checker agent regional verification summary for Pakistan."
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional archival plate path."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"],
+          "description": "Archive publication state; always public once verified."
+        },
+        "isSeeded": {
+          "type": "boolean",
+          "description": "True if this entry is one of the foundational seeded entries."
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID of the contributor."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Public attribution display name of the contributor."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of entry creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last entry update."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "region",
+        "materialsOrSteps",
+        "learnedFrom",
+        "source",
+        "rawText",
+        "language",
+        "summary",
+        "safetyStatus",
+        "safetyNotes",
+        "pakistanPracticeStatus",
+        "pakistanPracticeNotes",
+        "imageUrl",
+        "visibility",
+        "isSeeded",
+        "authorUid",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/heritage_entries/{entryId}": {
+      "schema": {
+        "$ref": "#/entities/HeritageEntry"
+      },
+      "description": "Publicly readable cultural heritage entries contributed by verified users."
+    }
+  }
+}

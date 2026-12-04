@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Virsa — Pakistani Cultural Heritage Archive</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Noto+Nastaliq+Urdu&family=Plus+Jakarta+Sans:wght@400;500;600&family=Source+Serif+4:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #F7F4EE;
+        color: #1C1917;
+        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        line-height: 1.6;
+      }
+      .container { max-width: 1120px; margin: 0 auto; padding: 24px; }
+      header {
+        border-bottom: 1px solid #D6CEBE;
+        padding: 16px 24px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .brand { font-family: "Cormorant Garamond", serif; font-size: 28px; font-weight: 600; }
+      h1, h2, h3 { font-family: "Cormorant Garamond", serif; margin-top: 0; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+      .card {
+        background: #FFFFFF;
+        border: 1px solid #D6CEBE;
+        border-radius: 8px;
+        padding: 20px;
+      }
+      .panel {
+        background: #EFEAE0;
+        border: 1px solid #D6CEBE;
+        border-radius: 8px;
+        padding: 24px;
+        margin-bottom: 32px;
+      }
+      input, textarea, select {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 10px 12px;
+        border: 1px solid #C4BBAF;
+        border-radius: 6px;
+        font: inherit;
+        background: #FFFFFF;
+        margin-bottom: 12px;
+      }
+      button {
+        padding: 10px 18px;
+        border-radius: 6px;
+        border: none;
+        background: #1E3A8A;
+        color: #F7F4EE;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button.secondary { background: #1C1917; }
+      .meta { font-size: 12px; color: #57534E; margin-bottom: 8px; }
+      .caution { color: #78350F; font-size: 12px; font-weight: 600; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">Virsa · ورثہ</div>
+      <nav style="display:flex; gap:20px; font-size:14px;">
+        <a href="#browse" style="color:#1C1917; text-decoration:none;">Browse Archive</a>
+        <a href="#ask" style="color:#1C1917; text-decoration:none;">Ask the Archive</a>
+        <a href="#submit" style="color:#1C1917; text-decoration:none;">Submit Heritage</a>
+      </nav>
+    </header>
+
+    <main class="container">
+      <section id="browse" style="margin-bottom:40px;">
+        <h1>Pakistani Cultural Heritage Archive</h1>
+        <p style="font-family:'Source Serif 4', serif; max-width:65ch;">
+          Preserving regional recipes, traditional remedies, artisan crafts, farming methods, and folk stories.
+        </p>
+        <div style="display:flex; gap:12px; margin-bottom:16px;">
+          <input id="searchInput" type="search" placeholder="Search recipes, remedies, Urdu text, or regions..." style="margin-bottom:0;" />
+          <select id="categoryFilter" style="max-width:200px; margin-bottom:0;">
+            <option value="All">All Categories</option>
+            <option value="Recipe">Recipe</option>
+            <option value="Remedy">Remedy</option>
+            <option value="Craft">Craft</option>
+            <option value="Farming Method">Farming Method</option>
+            <option value="Folk Story">Folk Story</option>
+          </select>
+        </div>
+        <div id="entriesGrid" class="grid"></div>
+      </section>
+
+      <section id="ask" class="panel">
+        <h2>Ask the Archive</h2>
+        <p style="font-size:14px; color:#57534E;">Answers are generated strictly from saved Firestore entries.</p>
+        <div style="display:flex; gap:12px;">
+          <input id="askInput" type="text" placeholder="Ask about a saved tradition..." style="margin-bottom:0;" />
+          <button id="askBtn" type="button">Ask Archive</button>
+        </div>
+        <div id="askOutput" class="card hidden" style="margin-top:16px;"></div>
+      </section>
+
+      <section id="submit" class="panel">
+        <h2>Submit a Tradition (Urdu or English)</h2>
+        <textarea id="rawText" dir="auto" rows="5" placeholder="Type a story in Urdu or English, or paste a social media post..."></textarea>
+        <input id="sourceCredit" type="text" placeholder="Source credit (e.g., @lahoreheritage or Nani Amma oral recipe)" />
+        <button id="collectBtn" class="secondary" type="button">Structure with Collector Agent</button>
+
+        <div id="followUpBox" class="card hidden" style="margin-top:16px;">
+          <strong id="followUpPrompt"></strong>
+          <input id="followUpAnswer" type="text" placeholder="Reply to complete the entry..." style="margin-top:10px;" />
+          <button id="followUpBtn" type="button">Update Draft</button>
+        </div>
+
+        <div id="draftBox" class="card hidden" style="margin-top:16px;">
+          <h3 id="draftTitle"></h3>
+          <div id="draftMeta" class="meta"></div>
+          <p id="draftSummary"></p>
+          <ol id="draftSteps"></ol>
+          <button id="checkBtn" type="button">Verify with Checker Agent</button>
+        </div>
+
+        <div id="checkerBox" class="card hidden" style="margin-top:16px;">
+          <div id="checkerResults"></div>
+          <button id="saveBtn" type="button" style="background:#14532D; margin-top:12px;">Save to Firestore</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

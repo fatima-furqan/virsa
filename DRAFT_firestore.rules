@@ -1,0 +1,100 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidHeritageEntry(data) {
+      return data.keys().hasAll([
+        'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
+        'source', 'rawText', 'language', 'summary', 'safetyStatus',
+        'safetyNotes', 'pakistanPracticeStatus', 'pakistanPracticeNotes',
+        'imageUrl', 'visibility', 'isSeeded', 'authorUid', 'authorName',
+        'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
+        'source', 'rawText', 'language', 'summary', 'safetyStatus',
+        'safetyNotes', 'pakistanPracticeStatus', 'pakistanPracticeNotes',
+        'imageUrl', 'visibility', 'isSeeded', 'authorUid', 'authorName',
+        'createdAt', 'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+      && data.category is string && data.category in ['Recipe', 'Remedy', 'Craft', 'Farming Method', 'Folk Story']
+      && data.region is string && data.region.size() >= 2 && data.region.size() <= 100
+      && data.materialsOrSteps is list && data.materialsOrSteps.size() >= 1 && data.materialsOrSteps.size() <= 20
+      && data.materialsOrSteps[0] is string && data.materialsOrSteps[0].size() >= 1 && data.materialsOrSteps[0].size() <= 500
+      && data.learnedFrom is string && data.learnedFrom.size() >= 1 && data.learnedFrom.size() <= 160
+      && data.source is string && data.source.size() >= 1 && data.source.size() <= 240
+      && data.rawText is string && data.rawText.size() >= 1 && data.rawText.size() <= 4000
+      && data.language is string && data.language in ['English', 'Urdu', 'Bilingual']
+      && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+      && data.safetyStatus is string && data.safetyStatus in ['verified_safe', 'caution_flagged']
+      && data.safetyNotes is string && data.safetyNotes.size() <= 800
+      && data.pakistanPracticeStatus is string && data.pakistanPracticeStatus in ['confirmed_pakistani', 'cross_regional_shared', 'needs_review']
+      && data.pakistanPracticeNotes is string && data.pakistanPracticeNotes.size() <= 800
+      && data.imageUrl is string && data.imageUrl.size() <= 300
+      && data.visibility is string && data.visibility == 'public'
+      && data.isSeeded is bool
+      && data.authorUid is string && isValidId(data.authorUid) && data.authorUid == request.auth.uid
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /heritage_entries/{entryId} {
+      // Public cultural archive reads constrained by visibility == 'public'
+      allow get: if isValidId(entryId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidHeritageEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidHeritageEntry(incoming())
+        && existing().authorUid == request.auth.uid
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().isSeeded == existing().isSeeded
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
+            'source', 'summary', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(entryId)
+        && existing().authorUid == request.auth.uid;
+    }
+  }
+}
