@@ -7,7 +7,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Reusable Hardened Primitives
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -24,28 +23,32 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidHeritageEntry(data) {
       return data.keys().hasAll([
-        'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
-        'source', 'rawText', 'language', 'summary', 'safetyStatus',
-        'safetyNotes', 'pakistanPracticeStatus', 'pakistanPracticeNotes',
-        'imageUrl', 'visibility', 'isSeeded', 'authorUid', 'authorName',
-        'createdAt', 'updatedAt'
+        'title', 'mainCategory', 'subCategory', 'province', 'region',
+        'materialsOrSteps', 'learnedFrom', 'source', 'rawText', 'language',
+        'summary', 'safetyStatus', 'safetyNotes', 'pakistanPracticeStatus',
+        'pakistanPracticeNotes', 'imageUrl', 'visibility', 'isSeeded',
+        'authorUid', 'authorName', 'createdAt', 'updatedAt'
       ])
       && data.keys().hasOnly([
-        'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
-        'source', 'rawText', 'language', 'summary', 'safetyStatus',
-        'safetyNotes', 'pakistanPracticeStatus', 'pakistanPracticeNotes',
-        'imageUrl', 'visibility', 'isSeeded', 'authorUid', 'authorName',
-        'createdAt', 'updatedAt'
+        'title', 'mainCategory', 'subCategory', 'category', 'province', 'region',
+        'locationName', 'latitude', 'longitude', 'materialsOrSteps', 'learnedFrom',
+        'source', 'rawText', 'language', 'summary', 'urduTitle', 'urduSummary',
+        'urduMaterialsOrSteps', 'safetyStatus', 'safetyNotes',
+        'pakistanPracticeStatus', 'pakistanPracticeNotes', 'imageUrl',
+        'visibility', 'isSeeded', 'authorUid', 'authorName', 'createdAt',
+        'updatedAt'
       ])
-      && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
-      && data.category is string && data.category in ['Recipe', 'Remedy', 'Craft', 'Farming Method', 'Folk Story']
-      && data.region is string && data.region.size() >= 2 && data.region.size() <= 100
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+      && data.mainCategory is string && data.mainCategory in ['Food', 'Clothes', 'Places', 'Folk Stories', 'Crafts', 'Remedies', 'Farming']
+      && data.subCategory is string && data.subCategory.size() >= 1 && data.subCategory.size() <= 80
+      && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+      && data.province is string && data.province in ['Punjab', 'Sindh', 'Balochistan', 'Khyber Pakhtunkhwa', 'Gilgit-Baltistan', 'Azad Kashmir', 'Islamabad', 'Pakistan']
+      && data.region is string && data.region.size() >= 1 && data.region.size() <= 100
+      && (!('locationName' in data) || (data.locationName is string && data.locationName.size() <= 160))
+      && (!('latitude' in data) || (data.latitude is number && data.latitude >= 22.0 && data.latitude <= 39.0))
+      && (!('longitude' in data) || (data.longitude is number && data.longitude >= 60.0 && data.longitude <= 79.0))
       && data.materialsOrSteps is list && data.materialsOrSteps.size() >= 1 && data.materialsOrSteps.size() <= 20
       && data.materialsOrSteps[0] is string && data.materialsOrSteps[0].size() >= 1 && data.materialsOrSteps[0].size() <= 500
       && data.learnedFrom is string && data.learnedFrom.size() >= 1 && data.learnedFrom.size() <= 160
@@ -53,46 +56,74 @@ service cloud.firestore {
       && data.rawText is string && data.rawText.size() >= 1 && data.rawText.size() <= 4000
       && data.language is string && data.language in ['English', 'Urdu', 'Bilingual']
       && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 600
+      && (!('urduTitle' in data) || (data.urduTitle is string && data.urduTitle.size() <= 240))
+      && (!('urduSummary' in data) || (data.urduSummary is string && data.urduSummary.size() <= 1000))
+      && (!('urduMaterialsOrSteps' in data) || (data.urduMaterialsOrSteps is list && data.urduMaterialsOrSteps.size() <= 20 && (data.urduMaterialsOrSteps.size() == 0 || (data.urduMaterialsOrSteps[0] is string && data.urduMaterialsOrSteps[0].size() <= 800))))
       && data.safetyStatus is string && data.safetyStatus in ['verified_safe', 'caution_flagged']
       && data.safetyNotes is string && data.safetyNotes.size() <= 800
       && data.pakistanPracticeStatus is string && data.pakistanPracticeStatus in ['confirmed_pakistani', 'cross_regional_shared', 'needs_review']
       && data.pakistanPracticeNotes is string && data.pakistanPracticeNotes.size() <= 800
-      && data.imageUrl is string && data.imageUrl.size() <= 300
+      && data.imageUrl is string && data.imageUrl.size() <= 250000
       && data.visibility is string && data.visibility == 'public'
       && data.isSeeded is bool
-      && data.authorUid is string && isValidId(data.authorUid) && data.authorUid == request.auth.uid
+      && data.authorUid is string && isValidId(data.authorUid)
       && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
 
     match /heritage_entries/{entryId} {
-      // Public cultural archive reads constrained by visibility == 'public'
-      allow get: if isValidId(entryId) && existing().visibility == 'public';
-      allow list: if existing().visibility == 'public';
+      // Anyone can read heritage_entries (public cultural archive with no PII)
+      allow get: if isValidId(entryId);
+      allow list: if true;
 
-      allow create: if isVerifiedUser()
+      // Any signed-in user can create entries (including seeding missing seed entries)
+      allow create: if isSignedIn()
+        && isValidId(entryId)
+        && incoming().authorUid == request.auth.uid
+        && isValidHeritageEntry(incoming());
+
+      allow update: if isSignedIn()
         && isValidId(entryId)
         && isValidHeritageEntry(incoming())
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-
-      allow update: if isVerifiedUser()
-        && isValidId(entryId)
-        && isValidHeritageEntry(incoming())
-        && existing().authorUid == request.auth.uid
         && incoming().authorUid == existing().authorUid
         && incoming().createdAt == existing().createdAt
         && incoming().isSeeded == existing().isSeeded
-        && incoming().updatedAt == request.time
+        && incoming().visibility == existing().visibility
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title', 'category', 'region', 'materialsOrSteps', 'learnedFrom',
-            'source', 'summary', 'updatedAt'
-          ])
+          // Action 1: Owner edits or migrates their entry
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'mainCategory', 'subCategory', 'category', 'province',
+              'region', 'locationName', 'latitude', 'longitude',
+              'materialsOrSteps', 'learnedFrom', 'source', 'summary',
+              'urduTitle', 'urduSummary', 'urduMaterialsOrSteps',
+              'imageUrl', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Signed-in reader caches missing Urdu translation (and backfills legacy category fields if absent)
+          (
+            (!('urduTitle' in existing()) || existing().urduTitle == '')
+            && incoming().urduTitle is string
+            && incoming().urduTitle.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'urduTitle', 'urduSummary', 'urduMaterialsOrSteps',
+              'mainCategory', 'subCategory', 'province', 'updatedAt'
+            ])
+            && (
+              !('mainCategory' in existing())
+              || (
+                incoming().mainCategory == existing().mainCategory
+                && incoming().subCategory == existing().subCategory
+                && incoming().province == existing().province
+              )
+            )
+          )
         );
 
-      allow delete: if isVerifiedUser()
+      allow delete: if isSignedIn()
         && isValidId(entryId)
         && existing().authorUid == request.auth.uid;
     }

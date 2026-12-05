@@ -31,7 +31,9 @@ uvicorn backend.main:app --reload --port 8000
 Open `http://localhost:8000` to use the FastAPI + HTML/JS app (`static/index.html`). On startup, the server seeds the 8 sample Pakistani heritage entries into Firestore if they are not already present.
 
 ### Deploy Python FastAPI to Cloud Run
+Copy `backend/Dockerfile` to the project root when deploying the standalone Python service, or build directly with it:
 ```bash
+cp backend/Dockerfile Dockerfile
 gcloud run deploy virsa-archive \
   --source . \
   --project gdp-event-cu4iit \

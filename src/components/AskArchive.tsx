@@ -1,24 +1,44 @@
 import { useState } from 'react';
 import { ArrowRight, BookMarked, Loader2 } from 'lucide-react';
-import type { ArchiveAnswer, HeritageEntry } from '../types';
+import { UI_TEXT } from '../data/i18n';
+import type { ArchiveAnswer, HeritageEntry, UiLang } from '../types';
+import { SpeakAnswerButton } from './SpeakAnswerButton';
+import {
+  VoiceRecorderButton,
+  type RecordedAudioPayload,
+} from './VoiceRecorderButton';
 
 interface AskArchiveProps {
   entries: HeritageEntry[];
+  uiLang: UiLang;
   onSelectEntryById: (id: string) => void;
 }
 
-const EXAMPLE_QUESTIONS = [
+const EXAMPLE_QUESTIONS_EN = [
   'How is Multani blue pottery glazed and fired?',
-  'Which saved entries mention winter food or drinks from Punjab?',
-  'How does the Balochistan Karez irrigation system work?',
-  'Do you have a recipe for Italian truffle risotto?',
+  'What does the Balochistan Karez irrigation system do?',
+  'Tell me about Lahore Fort and Badshahi Mosque.',
 ];
 
-export function AskArchive({ entries, onSelectEntryById }: AskArchiveProps) {
+const EXAMPLE_QUESTIONS_UR = [
+  'ملتانی کاشی گری کے برتن کیسے بنائے جاتے ہیں؟',
+  'بلوچستان میں کاریز کا نظام کیسے کام کرتا ہے؟',
+  'شاہی قلعہ لاہور کے بارے میں محفوظ معلومات بتائیں۔',
+];
+
+export function AskArchive({
+  entries,
+  uiLang,
+  onSelectEntryById,
+}: AskArchiveProps) {
+  const t = UI_TEXT[uiLang];
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ArchiveAnswer | null>(null);
+
+  const examples =
+    uiLang === 'ur' ? EXAMPLE_QUESTIONS_UR : EXAMPLE_QUESTIONS_EN;
 
   async function handleAsk(promptText?: string) {
     const q = (promptText ?? question).trim();
@@ -45,23 +65,51 @@ export function AskArchive({ entries, onSelectEntryById }: AskArchiveProps) {
     }
   }
 
+  async function handleVoiceAsk(audio: RecordedAudioPayload) {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/archive/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64: audio.audioBase64,
+          mimeType: audio.mimeType,
+          entries,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not process voice question.');
+      }
+      const archiveResult = data as ArchiveAnswer;
+      if (archiveResult.recognizedQuestion) {
+        setQuestion(archiveResult.recognizedQuestion);
+      }
+      setResult(archiveResult);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Voice archive query failed.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <section
       aria-labelledby="ask-archive-heading"
-      className="border border-stone-300 bg-[#EFEAE0]/70 rounded-lg p-6 md:p-10 space-y-6"
+      className="virsa-card rounded-2xl p-6 md:p-9 space-y-6"
     >
-      <div className="space-y-2 max-w-2xl">
-        <p className="text-xs uppercase tracking-widest text-stone-500">
-          Grounded Reference Desk
-        </p>
+      <div className="max-w-2xl space-y-1.5">
         <h2
           id="ask-archive-heading"
-          className="font-display text-3xl md:text-4xl font-semibold text-[#1C1917]"
+          className="font-display text-2xl md:text-3xl font-semibold text-[var(--virsa-text)]"
         >
-          Ask the Archive
+          {t.askHeading}
         </h2>
-        <p className="font-editorial text-sm md:text-base text-stone-700 leading-relaxed">
-          Answers are drawn strictly from the {entries.length} saved entries in Virsa—never from outside guesswork—with citations back to each recorded tradition.
+        <p className="text-sm text-[var(--virsa-text-muted)] leading-relaxed">
+          {t.askSub}
         </p>
       </div>
 
@@ -70,43 +118,49 @@ export function AskArchive({ entries, onSelectEntryById }: AskArchiveProps) {
           e.preventDefault();
           void handleAsk();
         }}
-        className="flex flex-col sm:flex-row gap-3"
+        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
       >
         <input
           type="text"
+          dir="auto"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask in Urdu or English (e.g., What natural dyes are used in Sindhi Ajrak?)"
-          aria-label="Ask a question about saved Virsa entries"
-          className="flex-1 px-4 py-3 text-sm bg-white border border-stone-300 rounded-md text-[#1C1917] placeholder:text-stone-400 focus:outline-2 focus:outline-[#1E3A8A]"
+          placeholder={t.askPlaceholder}
+          aria-label={t.askHeading}
+          className="flex-1 px-4 py-3 text-sm bg-[var(--virsa-bg)] border border-[var(--virsa-border)] rounded-xl text-[var(--virsa-text)] placeholder:text-[var(--virsa-text-muted)]/70 focus:outline-2 focus:outline-[var(--virsa-primary)]"
+        />
+        <VoiceRecorderButton
+          onRecorded={handleVoiceAsk}
+          disabled={loading}
+          idleLabel={uiLang === 'ur' ? 'بولیں' : 'Speak'}
+          stopLabel={uiLang === 'ur' ? 'بھیجیں' : 'Stop & Ask'}
         />
         <button
           type="submit"
           disabled={loading || !question.trim()}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium bg-[#1E3A8A] text-[#F7F4EE] rounded-md hover:bg-[#172E6E] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium bg-[var(--virsa-primary)] text-[var(--virsa-primary-fg)] rounded-xl hover:bg-[var(--virsa-primary-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
         >
           {loading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              Searching Records...
+              <span>{t.askSearching}</span>
             </>
           ) : (
             <>
-              Ask Archive
-              <ArrowRight className="w-4 h-4" />
+              <span>{t.askButton}</span>
+              <ArrowRight className={`w-4 h-4 ${uiLang === 'ur' ? 'rotate-180' : ''}`} />
             </>
           )}
         </button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-stone-600">
-        <span className="uppercase tracking-wider text-stone-500">Try:</span>
-        {EXAMPLE_QUESTIONS.map((sample) => (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[var(--virsa-text-muted)]">
+        {examples.map((sample) => (
           <button
             key={sample}
             type="button"
             onClick={() => void handleAsk(sample)}
-            className="text-left underline decoration-stone-400 underline-offset-4 hover:text-[#1E3A8A] transition-colors cursor-pointer"
+            className="text-start underline decoration-[var(--virsa-border)] underline-offset-4 hover:text-[var(--virsa-accent)] transition-colors cursor-pointer"
           >
             {sample}
           </button>
@@ -114,41 +168,59 @@ export function AskArchive({ entries, onSelectEntryById }: AskArchiveProps) {
       </div>
 
       {error && (
-        <div className="p-4 rounded-md bg-red-50 border border-red-200 text-xs text-red-900">
+        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-[var(--virsa-accent)] leading-relaxed break-words">
           {error}
         </div>
       )}
 
       {result && (
-        <div className="bg-white border border-stone-300 rounded-md p-6 space-y-4">
-          <div className="text-xs uppercase tracking-widest text-stone-500">
-            Archive Response
+        <div className="bg-[var(--virsa-bg)] border border-[var(--virsa-border)] rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="text-xs font-semibold uppercase tracking-widest text-[var(--virsa-text-muted)]">
+                {t.askResponse}
+              </div>
+              {result.recognizedQuestion && (
+                <p dir="auto" className="text-xs text-[var(--virsa-text-muted)]">
+                  {t.askUnderstood}{' '}
+                  <span className="font-medium text-[var(--virsa-text)]">
+                    {result.recognizedQuestion}
+                  </span>
+                </p>
+              )}
+            </div>
+            <SpeakAnswerButton
+              text={result.answer}
+              label={uiLang === 'ur' ? 'سنیں' : 'Listen'}
+            />
           </div>
+
           <p
             dir="auto"
-            className="font-editorial text-base text-[#1C1917] leading-relaxed whitespace-pre-line max-w-2xl"
+            className="text-base text-[var(--virsa-text)] leading-relaxed whitespace-pre-line max-w-2xl"
           >
             {result.answer}
           </p>
 
           {result.citedEntryIds && result.citedEntryIds.length > 0 && (
-            <div className="pt-4 border-t border-stone-200 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-stone-600">
-                <BookMarked className="w-3.5 h-3.5 text-[#1E3A8A]" />
-                <span>Cited Archive Records:</span>
+            <div className="pt-4 border-t border-[var(--virsa-border)] space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--virsa-text-muted)]">
+                <BookMarked className="w-3.5 h-3.5 text-[var(--virsa-accent)]" />
+                <span>{t.citedRecords}:</span>
               </div>
               <div className="flex flex-wrap gap-3">
                 {result.citedEntryIds.map((id, idx) => {
+                  const found = entries.find((e) => e.id === id);
                   const title =
-                    result.citedTitles?.[idx] ||
-                    entries.find((e) => e.id === id)?.title ||
-                    id;
+                    uiLang === 'ur'
+                      ? found?.urduTitle || result.citedTitles?.[idx] || found?.title || id
+                      : result.citedTitles?.[idx] || found?.title || id;
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => onSelectEntryById(id)}
-                      className="text-xs font-medium text-[#1E3A8A] underline underline-offset-4 hover:text-[#172E6E] cursor-pointer"
+                      className="text-xs font-medium text-[var(--virsa-primary)] dark:text-[var(--virsa-highlight)] underline underline-offset-4 hover:text-[var(--virsa-accent)] cursor-pointer"
                     >
                       {title}
                     </button>

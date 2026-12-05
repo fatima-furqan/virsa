@@ -2,29 +2,58 @@
   "entities": {
     "HeritageEntry": {
       "title": "HeritageEntry",
-      "description": "A verified Pakistani cultural heritage record (recipe, remedy, craft, farming method, or folk story).",
+      "description": "A verified Pakistani cultural heritage record (food, clothes, places, folk stories, crafts, remedies, or farming).",
       "type": "object",
       "properties": {
         "title": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 160,
-          "description": "Archival title of the cultural practice or story."
+          "description": "Archival title of the cultural practice or place."
+        },
+        "mainCategory": {
+          "type": "string",
+          "enum": ["Food", "Clothes", "Places", "Folk Stories", "Crafts", "Remedies", "Farming"],
+          "description": "Primary heritage category."
+        },
+        "subCategory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Specific sub-category within the main heritage category."
         },
         "category": {
           "type": "string",
-          "enum": ["Recipe", "Remedy", "Craft", "Farming Method", "Folk Story"],
-          "description": "Primary heritage discipline."
+          "maxLength": 60,
+          "description": "Optional legacy category field for backward compatibility."
+        },
+        "province": {
+          "type": "string",
+          "enum": ["Punjab", "Sindh", "Balochistan", "Khyber Pakhtunkhwa", "Gilgit-Baltistan", "Azad Kashmir", "Islamabad", "Pakistan"],
+          "description": "Province or territory in Pakistan."
         },
         "region": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 100,
-          "description": "City, province, or cultural belt in Pakistan."
+          "description": "City, valley, or area in Pakistan."
+        },
+        "locationName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Optional specific place or monument name for map pins."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Optional latitude coordinate in Pakistan."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Optional longitude coordinate in Pakistan."
         },
         "materialsOrSteps": {
           "type": "array",
-          "description": "Ordered list of ingredients, craft materials, or procedural steps (1 to 20 items)."
+          "description": "Ordered list of ingredients, craft materials, architectural details, or steps (1 to 20 items)."
         },
         "learnedFrom": {
           "type": "string",
@@ -42,7 +71,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4000,
-          "description": "Original submitted story or social media text in Urdu or English."
+          "description": "Original submitted story or text in Urdu or English."
         },
         "language": {
           "type": "string",
@@ -54,6 +83,20 @@
           "minLength": 1,
           "maxLength": 600,
           "description": "Concise archival abstract."
+        },
+        "urduTitle": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Cached Urdu translation of title."
+        },
+        "urduSummary": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Cached Urdu translation of summary."
+        },
+        "urduMaterialsOrSteps": {
+          "type": "array",
+          "description": "Cached Urdu translation of materialsOrSteps."
         },
         "safetyStatus": {
           "type": "string",
@@ -77,8 +120,8 @@
         },
         "imageUrl": {
           "type": "string",
-          "maxLength": 300,
-          "description": "Optional archival plate path."
+          "maxLength": 250000,
+          "description": "Optional archival image path, external URL, or compressed JPEG data URL."
         },
         "visibility": {
           "type": "string",
@@ -115,7 +158,9 @@
       },
       "required": [
         "title",
-        "category",
+        "mainCategory",
+        "subCategory",
+        "province",
         "region",
         "materialsOrSteps",
         "learnedFrom",
@@ -142,7 +187,7 @@
       "schema": {
         "$ref": "#/entities/HeritageEntry"
       },
-      "description": "Publicly readable cultural heritage entries contributed by verified users."
+      "description": "Publicly readable cultural heritage entries contributed by authenticated users."
     }
   }
 }

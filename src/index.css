@@ -1,42 +1,139 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-serif: "Source Serif 4", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
-  --font-urdu: "Noto Nastaliq Urdu", "Source Serif 4", serif;
+:root {
+  --virsa-bg: #FAF6EE;
+  --virsa-surface: #FFFFFF;
+  --virsa-surface-alt: #F2ECE0;
+  --virsa-primary: #0F3D2E;
+  --virsa-primary-hover: #0B2E22;
+  --virsa-primary-fg: #FAF6EE;
+  --virsa-accent: #C2562B;
+  --virsa-accent-hover: #A64620;
+  --virsa-highlight: #D9A441;
+  --virsa-text: #1E1B16;
+  --virsa-text-muted: #5C5549;
+  --virsa-border: #DDD4C3;
+  --virsa-shadow: 0 10px 30px -10px rgba(30, 27, 22, 0.08);
+}
+
+.dark {
+  --virsa-bg: #0D1713;
+  --virsa-surface: #13221C;
+  --virsa-surface-alt: #192C25;
+  --virsa-primary: #1F6F54;
+  --virsa-primary-hover: #288565;
+  --virsa-primary-fg: #FAF6EE;
+  --virsa-accent: #D6693D;
+  --virsa-accent-hover: #E0784D;
+  --virsa-highlight: #E2B152;
+  --virsa-text: #F4EFE5;
+  --virsa-text-muted: #B8B0A2;
+  --virsa-border: #263D34;
+  --virsa-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
 }
 
 @layer base {
   html {
-    background-color: #F7F4EE;
-    color: #1C1917;
-    font-family: var(--font-sans);
+    background-color: var(--virsa-bg);
+    color: var(--virsa-text);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+  }
+
+  html[lang="ur"] {
+    font-family: "Noto Nastaliq Urdu", "Inter", serif;
   }
 
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #F7F4EE;
-    color: #1C1917;
+    background-color: var(--virsa-bg);
+    color: var(--virsa-text);
     -webkit-font-smoothing: antialiased;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 }
 
-.font-display {
-  font-family: var(--font-display);
+.font-brand {
+  font-family: "Cormorant Garamond", Georgia, serif;
 }
 
-.font-editorial {
-  font-family: var(--font-serif);
+.font-display {
+  font-family: "Fraunces", Georgia, serif;
+}
+
+.font-body {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
 }
 
 .font-urdu {
-  font-family: var(--font-urdu);
-  line-height: 2.2;
+  font-family: "Noto Nastaliq Urdu", serif;
+  line-height: 2.35;
+}
+
+html[lang="ur"] .font-brand,
+html[lang="ur"] .font-display,
+html[lang="ur"] .font-body {
+  font-family: "Noto Nastaliq Urdu", serif;
+}
+
+html[lang="ur"] body {
+  line-height: 2.25;
+}
+
+html[lang="ur"] h1,
+html[lang="ur"] h2,
+html[lang="ur"] h3 {
+  line-height: 1.95;
+}
+
+.virsa-card {
+  background-color: var(--virsa-surface);
+  border: 1px solid var(--virsa-border);
+  box-shadow: var(--virsa-shadow);
+}
+
+/* Arch-shaped (Mehrab) image frame */
+.mehrab-frame {
+  border-radius: 50% 50% 14px 14px / 34% 34% 14px 14px;
+  overflow: hidden;
+}
+
+.mehrab-frame-tall {
+  border-radius: 50% 50% 16px 16px / 28% 28% 16px 16px;
+  overflow: hidden;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Leaflet popup styling synced to theme */
+.virsa-map-container .leaflet-popup-content-wrapper {
+  background-color: var(--virsa-surface);
+  color: var(--virsa-text);
+  border: 1px solid var(--virsa-border);
+  border-radius: 12px;
+  box-shadow: var(--virsa-shadow);
+}
+
+.virsa-map-container .leaflet-popup-tip {
+  background-color: var(--virsa-surface);
+}
+
+.virsa-map-container .leaflet-popup-content {
+  margin: 12px 14px;
+}
+
+.dark .virsa-map-container .leaflet-tile-pane {
+  filter: brightness(0.86) contrast(1.04) saturate(0.88);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -9,6 +9,7 @@ from google.genai import types
 VERTEX_PROJECT = os.getenv("VERTEX_PROJECT_ID", "gdp-event-cu4iit")
 VERTEX_LOCATION = os.getenv("VERTEX_LOCATION", "us-central1")
 PRIMARY_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
 MAX_RETRIES = 3
 BASE_BACKOFF_SEC = 0.75
 
@@ -22,10 +23,15 @@ def get_vertex_client() -> genai.Client:
     )
 
 
-def _is_503_error(exc: Exception) -> bool:
+def _is_429_error(exc: Exception) -> bool:
     msg = str(exc).upper()
-    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg
+
+
+def _is_503_error(exc: Exception) -> bool:
+    if _is_429_error(exc):
         return False
+    msg = str(exc).upper()
     return "503" in msg or "UNAVAILABLE" in msg
 
 
@@ -36,19 +42,22 @@ def _generate_with_retry_and_fallback(
 ):
     last_exc: Optional[Exception] = None
 
-    for attempt in range(MAX_RETRIES + 1):
-        try:
-            return client.models.generate_content(
-                model=PRIMARY_MODEL,
-                contents=contents,
-                config=config,
-            )
-        except Exception as exc:
-            last_exc = exc
-            if not _is_503_error(exc) or attempt >= MAX_RETRIES:
-                break
-            delay = BASE_BACKOFF_SEC * (2**attempt) + random.uniform(0, 0.2)
-            time.sleep(delay)
+    for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                return client.models.generate_content(
+                    model=model,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as exc:
+                last_exc = exc
+                if _is_429_error(exc):
+                    break
+                if not _is_503_error(exc) or attempt >= MAX_RETRIES:
+                    break
+                delay = BASE_BACKOFF_SEC * (2**attempt) + random.uniform(0, 0.2)
+                time.sleep(delay)
 
     raise last_exc if last_exc else RuntimeError("Gemini generation failed.")
 
